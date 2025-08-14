@@ -1,0 +1,107 @@
+-- Safe Player ESP for YOUR Roblox Game
+-- Shows name above head + 2D box around character
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local RunService = game:GetService("RunService")
+local Camera = workspace.CurrentCamera
+
+local nameColor = Color3.fromRGB(255, 0, 0) -- Name text color
+local boxColor = Color3.fromRGB(0, 255, 0)  -- Box color
+
+-- Create a BillboardGui for the name
+local function createNameTag(player, character)
+	local head = character:WaitForChild("Head", 5)
+	if not head then return end
+
+	local billboard = Instance.new("BillboardGui")
+	billboard.Size = UDim2.new(0, 100, 0, 20)
+	billboard.StudsOffset = Vector3.new(0, 3, 0)
+	billboard.AlwaysOnTop = true
+	billboard.Name = "NameTag"
+	billboard.Parent = head
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, 0, 1, 0)
+	label.BackgroundTransparency = 1
+	label.Text = player.Name
+	label.TextColor3 = nameColor
+	label.TextScaled = true
+	label.Font = Enum.Font.SourceSansBold
+	label.Parent = billboard
+end
+
+-- Create a ScreenGui + Frame for the box
+local function createBoxUI(player)
+	local gui = Instance.new("ScreenGui")
+	gui.Name = player.Name .. "_ESPBox"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+	local frame = Instance.new("Frame")
+	frame.Name = "BoxFrame"
+	frame.BorderSizePixel = 2
+	frame.BorderColor3 = boxColor
+	frame.BackgroundTransparency = 1
+	frame.Size = UDim2.new(0, 0, 0, 0)
+	frame.Position = UDim2.new(0, 0, 0, 0)
+	frame.Parent = gui
+
+	return frame
+end
+
+-- Main tracking function
+local function trackPlayer(player)
+	if player == LocalPlayer then return end
+
+	player.CharacterAdded:Connect(function(character)
+		local humanoidRootPart = character:WaitForChild("HumanoidRootPart", 5)
+		local humanoid = character:WaitForChild("Humanoid", 5)
+		if not humanoidRootPart or not humanoid then return end
+
+		createNameTag(player, character)
+		local boxFrame = createBoxUI(player)
+
+		RunService.RenderStepped:Connect(function()
+			if humanoid.Health > 0 then
+				local rootPos, onScreen = Camera:WorldToViewportPoint(humanoidRootPart.Position)
+				if onScreen then
+					local minX, minY = math.huge, math.huge
+					local maxX, maxY = -math.huge, -math.huge
+
+					-- Loop through all character parts to find screen bounds
+					for _, part in ipairs(character:GetChildren()) do
+						if part:IsA("BasePart") then
+							local pos, visible = Camera:WorldToViewportPoint(part.Position)
+							if visible then
+								minX = math.min(minX, pos.X)
+								minY = math.min(minY, pos.Y)
+								maxX = math.max(maxX, pos.X)
+								maxY = math.max(maxY, pos.Y)
+							end
+						end
+					end
+
+					local boxWidth = maxX - minX
+					local boxHeight = maxY - minY
+					boxFrame.Size = UDim2.new(0, boxWidth, 0, boxHeight)
+					boxFrame.Position = UDim2.new(0, minX, 0, minY)
+					boxFrame.Visible = true
+				else
+					boxFrame.Visible = false
+				end
+			else
+				boxFrame.Visible = false
+			end
+		end)
+	end)
+end
+
+-- Track all current players
+for _, player in ipairs(Players:GetPlayers()) do
+	trackPlayer(player)
+end
+
+-- Track new players
+Players.PlayerAdded:Connect(trackPlayer)
